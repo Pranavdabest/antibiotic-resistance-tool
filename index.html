@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Antibiotic Resistance Prediction Tool</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="brand-icon">⚕</span>
+      <div>
+        <h1>Antibiotic Resistance Prediction Tool</h1>
+        <p class="subtitle">Hackathon prototype &middot; neural network susceptibility ranking</p>
+      </div>
+    </div>
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="predict">Predict</button>
+      <button class="tab-btn" data-tab="about">About / Model Performance</button>
+    </nav>
+  </div>
+</header>
+
+<div class="disclaimer-banner">
+  ⚠ Research prototype only. Predictions estimate microbiological susceptibility from historical data —
+  they are <strong>not</strong> a substitute for clinician judgment or laboratory susceptibility testing.
+</div>
+
+<main class="container">
+
+  <!-- ============================= PREDICT TAB ============================= -->
+  <section id="tab-predict" class="tab-panel active">
+
+    <div class="grid">
+
+      <!-- LEFT COLUMN: FORM -->
+      <div class="col-form">
+
+        <div class="card">
+          <h2>Patient &amp; Culture Information</h2>
+          <div class="form-row">
+            <label for="organism">Infecting organism <span class="req">*</span></label>
+            <input list="organism-list" id="organism" placeholder="Start typing to search…" />
+            <datalist id="organism-list"></datalist>
+          </div>
+          <div class="form-row two-col">
+            <div>
+              <label for="culture_description">Culture / infection site</label>
+              <select id="culture_description"></select>
+            </div>
+            <div>
+              <label for="ordering_mode">Ordering mode</label>
+              <select id="ordering_mode"></select>
+            </div>
+          </div>
+          <div class="form-row two-col">
+            <div>
+              <label for="age_bucket">Age bucket</label>
+              <select id="age_bucket"></select>
+            </div>
+            <div>
+              <label for="gender">Gender (as coded in training data)</label>
+              <select id="gender"></select>
+            </div>
+          </div>
+          <p class="field-note">
+            Training data encoded gender as "0" / "1" / "Null". This UI displays those as
+            Female / Male / Unknown; that mapping was not included in the model artifact,
+            so treat it as our best assumption rather than a verified label.
+          </p>
+        </div>
+
+        <div class="card">
+          <h2>Prior Positive Cultures <span class="hint">(optional)</span></h2>
+          <p class="field-note">Used to compute the patient's prior-organism history features.</p>
+          <div class="add-row">
+            <select id="prior-organism-genus"></select>
+            <input type="number" id="prior-organism-days" min="0" placeholder="Days ago" />
+            <button class="btn-secondary" id="add-prior-organism">+ Add</button>
+          </div>
+          <ul class="chip-list" id="prior-organism-list"></ul>
+        </div>
+
+        <div class="card">
+          <h2>Prior Antibiotic Exposure <span class="hint">(optional)</span></h2>
+          <p class="field-note">
+            Used to compute 30/90/365-day antibiotic class &amp; subtype exposure features.
+            Drug names are mapped to class/subtype using a standard pharmacology reference table
+            (see About tab for details / limitations).
+          </p>
+          <div class="add-row">
+            <select id="prior-antibiotic-name"></select>
+            <input type="number" id="prior-antibiotic-days" min="0" placeholder="Days ago" />
+            <button class="btn-secondary" id="add-prior-antibiotic">+ Add</button>
+          </div>
+          <ul class="chip-list" id="prior-antibiotic-list"></ul>
+        </div>
+
+        <div class="card">
+          <h2>Candidate Antibiotics <span class="req">*</span></h2>
+          <p class="field-note">Select every antibiotic you want the model to rank for this patient.</p>
+          <div class="candidate-controls">
+            <button class="btn-secondary" id="select-all-candidates">Select all</button>
+            <button class="btn-secondary" id="clear-candidates">Clear</button>
+          </div>
+          <div class="candidate-grid" id="candidate-grid"></div>
+        </div>
+
+        <button class="btn-primary btn-run" id="run-prediction">Rank Candidate Antibiotics</button>
+        <div id="form-error" class="error-msg" style="display:none;"></div>
+      </div>
+
+      <!-- RIGHT COLUMN: RESULTS -->
+      <div class="col-results">
+        <div class="card results-card">
+          <h2>Predicted Susceptibility</h2>
+          <div id="results-placeholder" class="placeholder">
+            Fill in the form and click <strong>Rank Candidate Antibiotics</strong> to see results here.
+          </div>
+          <div id="results-warnings" class="warnings-box" style="display:none;"></div>
+          <div id="results-list" class="results-list"></div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============================= ABOUT TAB ============================= -->
+  <section id="tab-about" class="tab-panel">
+    <div class="card">
+      <h2>What this tool does</h2>
+      <p>
+        This prototype loads a single, previously trained neural network (no retraining happens here)
+        and evaluates it once per candidate antibiotic for a given patient/culture, varying only the
+        antibiotic input. Results are ranked by predicted probability of microbiological susceptibility.
+      </p>
+      <p>
+        The model takes six categorical inputs (organism, antibiotic, culture description, ordering mode,
+        age bucket, gender) plus 151 standardized numerical features describing the patient's prior
+        infecting-organism and antibiotic-exposure history.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Held-out Model Performance</h2>
+      <p class="field-note">Reported directly from the original training run's validation/test evaluation.</p>
+      <div id="perf-grid" class="perf-grid"></div>
+      <p class="field-note" id="perf-note"></p>
+    </div>
+
+    <div class="card">
+      <h2>Known Limitations of this Prototype</h2>
+      <ul class="limitations-list">
+        <li>
+          The exact rule the original dataset used to map a drug name to an
+          "antibiotic class" / "antibiotic subtype" bucket was not included in the
+          model checkpoint. This tool uses a standard-pharmacology reference table
+          instead — reasonable, but not verified against the original labeling.
+        </li>
+        <li>
+          Prior-organism history only distinguishes the 16 broad genus/organism-group
+          buckets the model was trained on (e.g. "Klebsiella", "CONS"), not full species names.
+        </li>
+        <li>
+          Gender is encoded using the raw training codes ("0"/"1"/"Null") because the
+          original mapping to sex/gender categories wasn't provided with the model.
+        </li>
+        <li>
+          This tool predicts <em>microbiological susceptibility probability</em>, not
+          clinical cure, patient outcome, or treatment success.
+        </li>
+        <li>No patient-identifying data is stored — all inputs live only in your browser session.</li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
